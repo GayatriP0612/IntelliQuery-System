@@ -354,7 +354,7 @@ If referencing this project:
 ```
 IntelliQuery: Unified Structured–Unstructured Data Communication System with Voice-Driven Access
 Final Year Engineering Project, Computer Engineering
-[Your Name], [Your College/University]
+Palak Agrawal, SCTR's Pune Institute of Computer Technology
 February 2026
 ```
 
