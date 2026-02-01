@@ -23,6 +23,8 @@ from services.database import MySQLClient, VectorClient
 from services.query_executor.executor import QueryExecutor
 from services.metrics.collector import MetricsCollector
 from services.voice.processor import VoiceProcessor
+from services.voice.tts_processor import TTSProcessor
+from services.knowledge_graph import GraphBuilder, GraphStorage
 
 # Load environment variables
 load_dotenv()
@@ -57,12 +59,14 @@ vector_client = None
 query_executor = None
 metrics_collector = None
 voice_processor = None
+tts_processor = None
+graph_builder = None
 
 
 def setup_services():
     """Initialize all service components."""
     global orchestrator, mysql_client, vector_client, query_executor, \
-           metrics_collector, voice_processor
+           metrics_collector, voice_processor, tts_processor, graph_builder
            
     try:
         # Initialize metrics first for monitoring other services
@@ -72,6 +76,15 @@ def setup_services():
         mysql_client = MySQLClient(metrics_collector)
         vector_client = VectorClient(metrics_collector=metrics_collector)
         
+        # Initialize Knowledge Graph
+        try:
+            graph_storage = GraphStorage(mysql_client)
+            graph_builder = GraphBuilder(graph_storage)
+            logger.info("Knowledge Graph initialized successfully")
+        except Exception as e:
+            logger.warning(f"Knowledge Graph initialization failed: {str(e)}")
+            graph_builder = None
+        
         # Initialize ML components
         orchestrator = IntentAgentOrchestrator(
             gemini_api_key=os.getenv("GEMINI_API_KEY"),
@@ -79,16 +92,18 @@ def setup_services():
             faiss_index_path=os.getenv("FAISS_INDEX_PATH")
         )
         
-        # Initialize query executor
+        # Initialize query executor with graph builder
         query_executor = QueryExecutor(
             mysql_client=mysql_client,
             vector_client=vector_client,
             intent_agent=orchestrator,
-            metrics=metrics_collector
+            metrics=metrics_collector,
+            graph_builder=graph_builder
         )
         
-        # Initialize voice processor
+        # Initialize voice processors
         voice_processor = VoiceProcessor()
+        tts_processor = TTSProcessor()
         
         logger.info("All services initialized successfully")
         
@@ -322,6 +337,151 @@ def health_check():
             'error': str(e),
             'timestamp': datetime.now().isoformat()
         }), 503
+
+# ==========================================================
+# Knowledge Graph Endpoints
+# ==========================================================
+
+@app.route('/api/graph', methods=['GET'])
+def get_graph():
+    """Get knowledge graph data for visualization."""
+    try:
+        if not graph_builder:
+            return jsonify({
+                'success': False,
+                'error': 'Knowledge Graph not initialized'
+            }), 503
+        
+        limit = request.args.get('limit', 50, type=int)
+        graph_data = graph_builder.get_graph_visualization_data(limit)
+        
+        return jsonify({
+            'success': True,
+            'graph': graph_data,
+            'timestamp': datetime.now().isoformat()
+        })
+        
+    except Exception as e:
+        logger.exception("Failed to get graph data")
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+@app.route('/api/graph/entities', methods=['GET'])
+def get_entities():
+    """Search for entities in the knowledge graph."""
+    try:
+        if not graph_builder:
+            return jsonify({
+                'success': False,
+                'error': 'Knowledge Graph not initialized'
+            }), 503
+        
+        entity_text = request.args.get('text')
+        entity_type = request.args.get('type')
+        limit = request.args.get('limit', 10, type=int)
+        
+        entities = graph_builder.storage.search_entities(
+            entity_text=entity_text,
+            entity_type=entity_type,
+            limit=limit
+        )
+        
+        return jsonify({
+            'success': True,
+            'entities': entities,
+            'count': len(entities),
+            'timestamp': datetime.now().isoformat()
+        })
+        
+    except Exception as e:
+        logger.exception("Failed to search entities")
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+@app.route('/api/graph/relationships/<int:entity_id>', methods=['GET'])
+def get_entity_relationships(entity_id):
+    """Get relationships for a specific entity."""
+    try:
+        if not graph_builder:
+            return jsonify({
+                'success': False,
+                'error': 'Knowledge Graph not initialized'
+            }), 503
+        
+        direction = request.args.get('direction', 'both')
+        relationships = graph_builder.storage.get_entity_relationships(
+            entity_id,
+            direction=direction
+        )
+        
+        return jsonify({
+            'success': True,
+            'entity_id': entity_id,
+            'relationships': relationships,
+            'count': len(relationships),
+            'timestamp': datetime.now().isoformat()
+        })
+        
+    except Exception as e:
+        logger.exception(f"Failed to get relationships for entity {entity_id}")
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+# ==========================================================
+# Text-to-Speech Endpoint
+# ==========================================================
+
+@app.route('/api/tts', methods=['POST'])
+def text_to_speech():
+    """Convert text to speech audio."""
+    try:
+        if not tts_processor:
+            return jsonify({
+                'success': False,
+                'error': 'TTS service not initialized'
+            }), 503
+        
+        data = request.get_json()
+        if not data or 'text' not in data:
+            return jsonify({
+                'success': False,
+                'error': 'Text field is required'
+            }), 400
+        
+        text = data['text']
+        language = data.get('language', 'en')
+        
+        success, audio_base64, error = tts_processor.generate_speech(
+            text,
+            language=language
+        )
+        
+        if not success:
+            return jsonify({
+                'success': False,
+                'error': error
+            }), 400
+        
+        return jsonify({
+            'success': True,
+            'audio': audio_base64,
+            'format': 'mp3',
+            'language': language,
+            'timestamp': datetime.now().isoformat()
+        })
+        
+    except Exception as e:
+        logger.exception("TTS generation failed")
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
 
 if __name__ == '__main__':
     # Load config from environment

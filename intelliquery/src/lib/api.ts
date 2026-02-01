@@ -16,6 +16,8 @@ export interface QueryResponse {
     generated_sql?: string;
     sql_results?: any[];
     similar_documents?: any[];
+    entities?: any[];
+    relationships?: any[];
   };
   execution_time?: number;
   query_type?: string;

@@ -11,6 +11,7 @@ import sqlparse
 from ..database import MySQLClient, VectorClient
 from ..metrics import MetricsCollector
 from ..intent_agent import IntentAgentOrchestrator
+from ..knowledge_graph import GraphBuilder, GraphStorage
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +30,8 @@ class QueryExecutor:
                  mysql_client: MySQLClient,
                  vector_client: VectorClient,
                  intent_agent: IntentAgentOrchestrator,
-                 metrics: MetricsCollector):
+                 metrics: MetricsCollector,
+                 graph_builder: Optional[GraphBuilder] = None):
         """
         Initialize query executor with necessary clients.
         
@@ -38,11 +40,24 @@ class QueryExecutor:
             vector_client: Client for vector similarity search
             intent_agent: NLP intent extraction orchestrator
             metrics: Metrics collection service
+            graph_builder: Knowledge graph builder (optional)
         """
         self.mysql = mysql_client
         self.vector = vector_client
         self.intent_agent = intent_agent
         self.metrics = metrics
+        
+        # Initialize Knowledge Graph if not provided
+        if graph_builder:
+            self.graph_builder = graph_builder
+        else:
+            try:
+                graph_storage = GraphStorage(mysql_client)
+                self.graph_builder = GraphBuilder(graph_storage)
+                logger.info("Knowledge Graph initialized successfully")
+            except Exception as e:
+                logger.warning(f"Failed to initialize Knowledge Graph: {str(e)}")
+                self.graph_builder = None
 
     def validate_sql(self, query: str) -> Tuple[bool, Optional[str]]:
         """
@@ -149,6 +164,23 @@ class QueryExecutor:
                             limit=5
                         )
             
+            # Build Knowledge Graph from query and results
+            graph_data = {'entities': [], 'relationships': []}
+            if self.graph_builder:
+                try:
+                    with self.metrics.measure_phase('graph_building'):
+                        query_id = str(hash(natural_query + str(datetime.now())))
+                        graph_data = self.graph_builder.build_comprehensive(
+                            query_text=natural_query,
+                            sql_results=sql_results,
+                            documents=doc_results,
+                            query_id=query_id
+                        )
+                        logger.info(f"Built graph: {len(graph_data['entities'])} entities, "
+                                  f"{len(graph_data['relationships'])} relationships")
+                except Exception as e:
+                    logger.error(f"Failed to build knowledge graph: {str(e)}")
+            
             # Calculate execution time
             execution_time = (datetime.now() - start_time).total_seconds()
             
@@ -160,14 +192,16 @@ class QueryExecutor:
                 status='success'
             )
             
-            # Combine results
+            # Combine results with graph data
             return QueryResult(
                 success=True,
                 data={
                     'sql_results': sql_results,
                     'similar_documents': doc_results,
                     'intent_analysis': intent_result.get('intent_analysis', {}),
-                    'generated_sql': generated_sql
+                    'generated_sql': generated_sql,
+                    'entities': graph_data.get('entities', []),
+                    'relationships': graph_data.get('relationships', [])
                 },
                 execution_time=execution_time,
                 query_type='mixed' if include_similar_docs else 'sql',

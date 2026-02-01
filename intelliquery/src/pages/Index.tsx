@@ -77,7 +77,12 @@ const Index = () => {
         documentSummary: resp.data?.similar_documents?.[0]?.metadata?.content,
         tableData: resp.data?.sql_results || [],
         documents: resp.data?.similar_documents || [],
-        relationships: resp.data?.intent_analysis?.relationships || [],
+        // Use actual relationships from Knowledge Graph backend
+        relationships: (resp.data?.relationships || []).map((rel: any) => ({
+          from: rel.from || rel.from_entity?.entity_text || 'Unknown',
+          to: rel.to || rel.to_entity?.entity_text || 'Unknown',
+          type: rel.type || rel.relationship_type || 'RELATED'
+        })),
       };
 
       setCurrentResult(result);
