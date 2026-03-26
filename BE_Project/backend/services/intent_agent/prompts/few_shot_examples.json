@@ -248,5 +248,51 @@
       "time_sensitivity": "historical",
       "generated_sql": "SELECT * FROM sales_revenue WHERE MONTH(date) BETWEEN 1 AND 3 AND YEAR(date) = YEAR(CURRENT_DATE) LIMIT 100;"
     }
+  },
+  {
+    "user_query": "provide sales for march",
+    "context": ["monthly sales data", "sales records"],
+    "intent": {
+      "intent_type": "read",
+      "workspaces": ["sales"],
+      "entities": {
+        "dates": ["march"],
+        "locations": [],
+        "quantities": [],
+        "products": [],
+        "organizations": [],
+        "people": [],
+        "custom": {}
+      },
+      "confidence": 0.95,
+      "rationale": "Requesting sales data for specific month without a year. Use only MONTH() function.",
+      "query_type": "simple",
+      "time_sensitivity": "historical",
+      "generated_sql": "SELECT * FROM sales_transactions WHERE MONTH(date) = 3 LIMIT 100;"
+    }
+  },
+  {
+    "user_query": "show all the pending tickets",
+    "context": ["support tickets", "pending status"],
+    "intent": {
+      "intent_type": "read",
+      "workspaces": ["support"],
+      "entities": {
+        "dates": [],
+        "locations": [],
+        "quantities": [],
+        "products": [],
+        "organizations": [],
+        "people": [],
+        "custom": {
+          "status": "pending"
+        }
+      },
+      "confidence": 0.95,
+      "rationale": "Requesting list of tickets filtered strictly by pending status.",
+      "query_type": "simple",
+      "time_sensitivity": "immediate",
+      "generated_sql": "SELECT * FROM support_tickets WHERE status = 'pending' LIMIT 100;"
+    }
   }
 ]

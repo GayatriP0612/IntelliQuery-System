@@ -5,7 +5,10 @@
     "description": "Sales and transaction data, revenue analysis, customer purchases",
     "sample_sql": "SELECT * FROM sales_transactions LIMIT 5;",
     "keywords": ["sales", "revenue", "profit", "purchase", "transaction", "customer", "order", "product"],
-    "tables": ["sales_transactions", "products", "customers", "orders"]
+    "tables": ["sales_transactions", "products", "customers", "orders"],
+    "schema": {
+      "sales_transactions": "id INT, product_id INT, customer_id INT, order_id INT, amount DECIMAL, quantity INT, date DATE, location VARCHAR"
+    }
   },
   {
     "id": "support",
@@ -13,7 +16,10 @@
     "description": "Customer feedback, complaints, support tickets, satisfaction surveys",
     "sample_sql": "SELECT * FROM support_tickets LIMIT 5;",
     "keywords": ["support", "feedback", "complaint", "ticket", "issue", "help", "customer service", "satisfaction"],
-    "tables": ["support_tickets", "feedback", "complaints", "satisfaction_surveys"]
+    "tables": ["support_tickets", "feedback", "complaints", "satisfaction_surveys"],
+    "schema": {
+      "support_tickets": "id INT, customer_id INT, subject VARCHAR, status VARCHAR, created_at DATETIME, resolved_at DATETIME"
+    }
   },
   {
     "id": "marketing",
@@ -45,6 +51,10 @@
     "description": "Operational metrics, inventory, logistics, supply chain",
     "sample_sql": "SELECT * FROM inventory LIMIT 5;",
     "keywords": ["operations", "inventory", "logistics", "supply", "warehouse", "shipping", "delivery", "stock"],
-    "tables": ["inventory", "logistics", "supply_chain", "warehouse_data"]
+    "tables": ["inventory", "logistics", "supply_chain", "warehouse_data"],
+    "schema": {
+      "warehouse_data": "id INT, warehouse_name VARCHAR, location VARCHAR, capacity INT, current_stock INT",
+      "supply_chain": "id INT, supplier_name VARCHAR, material VARCHAR, cost DECIMAL, delivery_time INT"
+    }
   }
 ]

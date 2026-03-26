@@ -1,0 +1,43 @@
+{
+  "intent_analysis": {
+    "intent_type": "read",
+    "workspaces": [
+      "support"
+    ],
+    "entities": {
+      "dates": [],
+      "locations": [],
+      "quantities": [],
+      "products": [],
+      "organizations": [],
+      "people": [],
+      "custom": {
+        "status": "pending"
+      }
+    },
+    "confidence": 0.9,
+    "rationale": "The user wants to retrieve information about 'pending tickets'. The intent is clearly 'read'. 'Tickets' strongly points to the 'support' workspace. 'Pending' is identified as a status filter for these tickets. Assuming a table named 'support_tickets' and a column 'status' within the 'support' workspace.",
+    "query_type": "simple",
+    "time_sensitivity": "immediate"
+  },
+  "generated_sql": "SELECT * FROM support_tickets WHERE status = 'pending' LIMIT 100;",
+  "query_embedding": null,
+  "is_valid": true,
+  "validation": null,
+  "metadata": {
+    "original_query": "show all the pending tickets",
+    "processed_query": "show all the pending tickets",
+    "processing_time_seconds": 5.951,
+    "timestamp": "2026-03-26T22:01:03.026873",
+    "pipeline_components": {
+      "preprocessing": true,
+      "context_validation": true,
+      "embedding_retrieval": true,
+      "entity_extraction": true,
+      "classification": true,
+      "llm_mapping": true,
+      "schema_validation": true
+    },
+    "version": "1.0.0"
+  }
+}

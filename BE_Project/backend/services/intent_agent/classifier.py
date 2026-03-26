@@ -222,7 +222,9 @@ class IntentClassifier:
                     "name": workspace.get("name", workspace["id"]),
                     "description": workspace.get("description", ""),
                     "score": score,
-                    "confidence": min(score / 10.0, 1.0)  # Normalize to 0-1
+                    "confidence": min(score / 10.0, 1.0),
+                    "tables": workspace.get("tables", []),
+                    "schema": workspace.get("schema", {})
                 })
         
         # Sort by score (descending)
@@ -460,7 +462,8 @@ if __name__ == "__main__":
         
         # Test workspace classification
         workspaces = classifier.predict_workspace(query)
-        print(f"Workspaces: {[(w['id'], f"{w['score']:.2f}") for w in workspaces[:3]]}")
+        formatted_ws = [(w['id'], f"{w['score']:.2f}") for w in workspaces[:3]]
+        print(f"Workspaces: {formatted_ws}")
         
         # Test complexity classification
         complexity = classifier.classify_query_complexity(query)

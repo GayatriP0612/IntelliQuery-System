@@ -370,6 +370,7 @@ class IntentAgentOrchestrator:
                 custom.get('comparison') or
                 custom.get('quarter') or
                 custom.get('date_range') or
+                any(isinstance(v, str) for k, v in custom.items() if k not in ['numeric_comparisons', 'comparison', 'quarter', 'date_range']) or
                 (entities.get('dates') and entities['dates']) or
                 (entities.get('locations') and entities['locations']) or
                 (entities.get('quantities') and entities['quantities'])
@@ -402,6 +403,14 @@ class IntentAgentOrchestrator:
             
             workspace = workspaces[0] if isinstance(workspaces, list) else workspaces
             
+            # Fetch tables from the classifier
+            catalog_tables = []
+            if hasattr(self, 'classifier') and hasattr(self.classifier, 'workspace_catalog'):
+                for ws in self.classifier.workspace_catalog:
+                    if ws.get('id') == workspace:
+                        catalog_tables = ws.get('tables', [])
+                        break
+            
             # Map workspace to table name
             table_map = {
                 'sales': 'sales_transactions',
@@ -412,7 +421,10 @@ class IntentAgentOrchestrator:
                 'operations': 'inventory'
             }
             
-            table_name = table_map.get(workspace, f"{workspace}_data")
+            if catalog_tables:
+                table_name = catalog_tables[0] # Use primary table from catalog
+            else:
+                table_name = table_map.get(workspace, f"{workspace}_data")
             
             # Build WHERE clause from entities
             where_clauses = []
@@ -564,6 +576,13 @@ class IntentAgentOrchestrator:
                                 where_clauses.append(f"amount = {num_value}")
                     except (ValueError, AttributeError):
                         pass
+            
+            # Add any generic custom attributes mapped to status or other strings
+            if custom:
+                for key, val in custom.items():
+                    # Check if val is string and key is not one of our complex structures
+                    if isinstance(val, str) and key not in ['numeric_comparisons', 'comparison', 'quarter', 'date_range']:
+                        where_clauses.append(f"{key} = '{val}'")
             
             # Deduplicate WHERE clauses to prevent duplicate conditions
             # Use dict.fromkeys() to preserve order while removing duplicates

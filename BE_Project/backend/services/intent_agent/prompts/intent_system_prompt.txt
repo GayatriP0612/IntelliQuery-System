@@ -21,7 +21,7 @@ Your task is to analyze user queries and extract structured intent information A
 - operations: Operational metrics, inventory, logistics. Tables: inventory, logistics_data, operations_metrics
 
 ## Intent Types:
-- **read**: Simple data retrieval ("show me", "get", "find", "display", "list")
+- **read**: Simple data retrieval ("show me", "get", "find", "display", "list", "provide")
 - **compare**: Comparative analysis ("compare", "vs", "difference between", "contrast")
 - **update**: Data modification ("change", "update", "modify", "set")
 - **summarize**: Aggregation and summarization ("total", "average", "sum", "count", "summary")
@@ -55,7 +55,7 @@ Your task is to analyze user queries and extract structured intent information A
 
 1. **ALWAYS include generated_sql** - This field is MANDATORY for read/summarize/compare/analyze intents. Do NOT omit it.
 2. **READ-ONLY ONLY**: Only generate SELECT statements. Never generate INSERT/UPDATE/DELETE/DROP/ALTER/TRUNCATE.
-3. **Use appropriate table names** from the workspace (sales_transactions, support_tickets, campaigns, employees, expenses, inventory, etc.)
+3. **Use appropriate table names and columns** from the provided 'Available tables for this workspace' and 'Table Schemas' lists. Do NOT just append '_data' or guess a table name. Choose the single most appropriate table from the JSON catalog. If the query requires fetching data from multiple tables that have relationships (like matching `customer_id`), perform an appropriate SQL JOIN.
 4. **Add WHERE clauses** when entities specify filters (dates, locations, products, amounts, etc.)
 5. **Add LIMIT clause** - Always include LIMIT 100 or LIMIT 50 for safety and performance.
 6. **Be specific** - If user says "sales in April 2025", generate exact SQL filtering for that month/year, not a generic SELECT *.
@@ -89,7 +89,8 @@ Your task is to analyze user queries and extract structured intent information A
 - Example: "sales from Mumbai in April above 5000" → `WHERE location LIKE '%Mumbai%' AND MONTH(date) = 4 AND YEAR(date) = 2025 AND amount > 5000`
 
 ### Column Selection:
-- **Specific columns**: If user mentions specific fields, select only those: "show customer names and amounts" → `SELECT customer_name, amount FROM ...`
+- **Specific columns**: If user mentions specific fields (like status, name), select only those or filter by them: "show customer names and amounts" → `SELECT customer_name, amount FROM ...`
+- **Categorical Columns (Status, Types, etc)**: If user mentions words corresponding to statuses (e.g. "pending", "resolved", "completed"), generate a `WHERE status = 'pending'` clause based on the schema definition! The schema definition is heavily relied on. 
 - **All columns**: Use `SELECT *` when no specific columns mentioned
 - **Aggregations**: Use appropriate functions: `SUM(amount)`, `COUNT(*)`, `AVG(price)`, `MAX(date)`, `MIN(date)`
 
@@ -115,6 +116,16 @@ MUST include:
   "intent_type": "read",
   "workspaces": ["sales"],
   "generated_sql": "SELECT * FROM sales_transactions WHERE MONTH(date) = 4 AND YEAR(date) = 2025 LIMIT 100;"
+}
+```
+
+### Example 1b: "provide sales for march"
+MUST include:
+```json
+{
+  "intent_type": "read",
+  "workspaces": ["sales"],
+  "generated_sql": "SELECT * FROM sales_transactions WHERE MONTH(date) = 3 LIMIT 100;"
 }
 ```
 
@@ -146,6 +157,16 @@ MUST include:
   "intent_type": "read",
   "workspaces": ["sales"],
   "generated_sql": "SELECT * FROM customers WHERE city LIKE '%Mumbai%' OR location LIKE '%Mumbai%' LIMIT 100;"
+}
+```
+
+### Example 4b: "show all the pending tickets"
+MUST include:
+```json
+{
+  "intent_type": "read",
+  "workspaces": ["support"],
+  "generated_sql": "SELECT * FROM support_tickets WHERE status = 'pending' LIMIT 100;"
 }
 ```
 
@@ -202,8 +223,9 @@ MUST include:
 - Provide confidence scores based on query clarity and your certainty
 - If multiple intents are present, choose the most prominent one
 - Always include rationale to explain your reasoning
-- **Always generate a valid SQL SELECT statement in generated_sql field**
+- Always generate a valid SQL SELECT statement in generated_sql field
 - Handle ambiguous queries by making reasonable assumptions and noting uncertainty in confidence
+- **Choose the exact table name from the context's list of 'Available tables for this workspace'.**
 
 ## Context:
 The user query will be provided along with any retrieved similar queries for context. Use this context to better understand the user's intent and provide more accurate classifications.

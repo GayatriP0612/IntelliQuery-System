@@ -172,7 +172,7 @@ class LLMMapper:
             # If generated_sql is still missing, try a follow-up LLM call to generate SQL
             if not intent_data.get('generated_sql') and intent_data.get('intent_type') in ['read', 'summarize', 'compare', 'analyze']:
                 self.logger.info("generated_sql missing; attempting SQL generation follow-up")
-                sql = self._generate_sql_follow_up(user_text, intent_data)
+                sql = self._generate_sql_follow_up(user_text, intent_data, context)
                 if sql:
                     intent_data['generated_sql'] = sql
                     self.logger.info(f"Generated SQL via follow-up: {sql}")
@@ -185,13 +185,14 @@ class LLMMapper:
             # Return fallback intent data
             return self._create_fallback_intent(user_text, context)
     
-    def _generate_sql_follow_up(self, user_text: str, intent_data: Dict[str, Any]) -> Optional[str]:
+    def _generate_sql_follow_up(self, user_text: str, intent_data: Dict[str, Any], context: Dict[str, Any] = None) -> Optional[str]:
         """
         Generate SQL via a follow-up LLM call if the first response didn't include it.
         
         Args:
             user_text (str): Original user query
             intent_data (Dict): Partial intent data from first LLM call
+            context (Dict): Optional context data
             
         Returns:
             Optional[str]: Generated SQL or None
@@ -201,24 +202,30 @@ class LLMMapper:
             intent_type = intent_data.get('intent_type', 'read')
             entities = intent_data.get('entities', {})
             
-            # Map workspace to table
-            table_map = {
-                'sales': 'sales_transactions',
-                'support': 'support_tickets',
-                'marketing': 'campaigns',
-                'hr': 'employees',
-                'finance': 'expenses',
-                'operations': 'inventory'
-            }
-            table_name = table_map.get(workspace, f"{workspace}_data")
+            # Find available tables and schema for workspace
+            available_tables = []
+            available_schema = {}
+            if context and context.get('predicted_workspaces'):
+                for w in context['predicted_workspaces']:
+                    if w.get('id') == workspace:
+                        available_tables = w.get('tables', [])
+                        available_schema = w.get('schema', {})
+                        break
             
+            tables_info = f"Available tables: {available_tables} (Choose the most appropriate one based on query)\nTable Schemas:\n"
+            if available_schema:
+                for t_name, t_schema in available_schema.items():
+                    tables_info += f"  - {t_name}: {t_schema}\n"
+            else:
+                tables_info += f"  - Fall-back single table: {workspace}_data"
+
             # Build a comprehensive SQL generation prompt with detailed examples
             sql_prompt = f"""You are a SQL query generator. Given a user query and extracted entities, generate a safe, read-only SQL SELECT statement.
 
 User Query: {user_text}
 Intent Type: {intent_type}
 Workspace: {workspace}
-Table to query: {table_name}
+{tables_info}
 Extracted Entities:
   - Dates: {entities.get('dates', [])}
   - Locations: {entities.get('locations', [])}
@@ -229,7 +236,7 @@ CRITICAL RULES:
 1. Return ONLY the SQL statement, nothing else. No JSON, no explanation, no markdown.
 2. Use SELECT only (read-only). Never use INSERT/UPDATE/DELETE/DROP/ALTER/TRUNCATE.
 3. Always add LIMIT 100 at the end.
-4. Use table name: {table_name}
+4. IMPORTANT: Make sure you use exactly ONE of the table names from the Available tables provided above based on what makes the most sense. Use JOINs if a query spans multiple related tables within the schemas. Do NOT invent table names.
 
 SQL PATTERN EXAMPLES:
 
@@ -340,7 +347,21 @@ Return ONLY the SQL query (no explanations, no code blocks, just the SQL):"""
                 prompt_parts.append(f"Predicted Intent: {context['predicted_intent']}")
             
             if context.get('predicted_workspaces'):
-                prompt_parts.append(f"Predicted Workspaces: {[w['id'] for w in context['predicted_workspaces'][:3]]}")
+                workspace_str_list = []
+                for w in context['predicted_workspaces'][:3]:
+                    workspace_str_list.append(f"'{w['id']}'")
+                prompt_parts.append(f"Predicted Workspaces: {workspace_str_list}")
+                
+                prompt_parts.append("\nAvailable tables for this workspace:")
+                for w in context['predicted_workspaces'][:3]:
+                    if w.get('tables'):
+                        prompt_parts.append(f"Workspace '{w['id']}': {w['tables']}")
+                
+                prompt_parts.append("\nTable Schemas:")
+                for w in context['predicted_workspaces'][:3]:
+                    if w.get('schema'):
+                        for table_name, table_schema in w['schema'].items():
+                            prompt_parts.append(f"{table_name}: {table_schema}")
         
         prompt_parts.append("\n## Your Response:")
         prompt_parts.append("Provide the structured intent analysis in JSON format:")
